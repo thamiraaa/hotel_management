@@ -1,0 +1,4 @@
+-- HotelEase uses MongoDB, not a relational SQL database.
+-- This file is retained to match the requested project layout.
+-- The canonical collection schemas and indexes are defined in backend/models/.
+-- MongoDB Atlas Vector Search configuration is in vector-index.json.

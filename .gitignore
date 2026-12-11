@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.venv/
+venv/
+
+# Database & Local Data
+*.db-wal
+*.db-shm
+hotelease_data/*.db
+hotelease_data/*.log
+backups/*.db
+exports/*.pdf
+exports/*.csv
+
+# JavaScript workspaces
+node_modules/
+**/node_modules/
+frontend/dist/
+coverage/
+npm-debug.log*
+
+# Local configuration and runtime uploads
+.env
+.env.*
+!.env.example
+uploads/
+*.pem
+*.key
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
