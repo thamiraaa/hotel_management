@@ -35,6 +35,26 @@ describe("HotelEase API boundaries", () => {
     expect(response.body.error).toBe("Authentication required");
   });
 
+  test("protected payment list rejects unauthenticated requests", async () => {
+    const response = await request(app).get("/api/payments");
+    expect(response.status).toBe(401);
+    expect(response.body.error).toBe("Authentication required");
+  });
+
+  test("protected housekeeping routes reject unauthenticated requests", async () => {
+    const response = await request(app).get("/api/housekeeping");
+    expect(response.status).toBe(401);
+    expect(response.body.error).toBe("Authentication required");
+  });
+
+  test("contact form validates required fields", async () => {
+    const response = await request(app)
+      .post("/api/contact")
+      .set("Origin", "http://localhost:5173")
+      .send({ name: "A", email: "bad", subject: "", message: "" });
+    expect(response.status).toBe(400);
+  });
+
   test("registration rejects weak passwords before database access", async () => {
     const response = await request(app)
       .post("/api/auth/register")
@@ -69,6 +89,18 @@ describe("HotelEase API boundaries", () => {
     const response = await request(app).get("/api/rooms?guests=99");
     expect(response.status).toBe(400);
     expect(response.body.error).toMatch(/guests/i);
+  });
+
+  test("hotel endpoints validate identifiers, filters, and wishlist authentication", async () => {
+    const invalidHotelId = await request(app).get("/api/hotels/not-an-id");
+    const invalidSuggestion = await request(app).get("/api/hotels/suggest");
+    const invalidReviewFilter = await request(app).get("/api/hotels/0123456789abcdef01234567/reviews?page=0");
+    const privateWishlist = await request(app).get("/api/wishlist");
+
+    expect(invalidHotelId.status).toBe(400);
+    expect(invalidSuggestion.status).toBe(400);
+    expect(invalidReviewFilter.status).toBe(400);
+    expect(privateWishlist.status).toBe(401);
   });
 
   test("NoSQL operator keys are rejected before reaching query filters", async () => {

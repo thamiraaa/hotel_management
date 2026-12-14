@@ -5,8 +5,9 @@ import { User } from "../models/User.js";
 import { audit } from "../services/auditService.js";
 import { AppError } from "../utils/errors.js";
 
-export async function listStaff(_req, res) {
-  const staff = await StaffProfile.find().populate("user", "name email phone isActive").sort({ employeeCode: 1 }).lean();
+export async function listStaff(req, res) {
+  const users = await User.find({ tenantId: req.user.tenantId, role: "Staff" }).select("_id").lean();
+  const staff = await StaffProfile.find({ user: { $in: users.map(({ _id }) => _id) } }).populate("user", "name email phone isActive").sort({ employeeCode: 1 }).lean();
   res.json({ staff });
 }
 
@@ -25,6 +26,7 @@ export async function createStaff(req, res) {
         tenantId: req.user.tenantId,
       }], { session });
       [profile] = await StaffProfile.create([{
+        tenantId: req.user.tenantId,
         user: user._id,
         employeeCode: req.body.employeeCode,
         department: req.body.department,
@@ -46,7 +48,7 @@ export async function setStaffActive(req, res) {
   let profile;
   try {
     await session.withTransaction(async () => {
-      profile = await StaffProfile.findById(req.params.id).session(session);
+      profile = await StaffProfile.findOne({ _id: req.params.id, tenantId: req.user.tenantId }).session(session);
       if (!profile) throw new AppError("Staff profile not found", 404);
       profile.isActive = req.body.isActive;
       await profile.save({ session });
@@ -63,15 +65,15 @@ export async function setStaffActive(req, res) {
   res.json({ staff: profile });
 }
 
-export async function listCustomers(_req, res) {
-  const customers = await User.find({ role: "Customer" }).select("_id name email phone isActive createdAt").sort({ createdAt: -1 }).lean();
+export async function listCustomers(req, res) {
+  const customers = await User.find({ tenantId: req.user.tenantId, role: "Customer" }).select("_id name email phone isActive createdAt").sort({ createdAt: -1 }).lean();
   res.json({ customers });
 }
 
 export async function setCustomerActive(req, res) {
   if (String(req.user._id) === req.params.id) throw new AppError("You cannot deactivate your own account", 400);
   const customer = await User.findOneAndUpdate(
-    { _id: req.params.id, role: "Customer" },
+    { _id: req.params.id, tenantId: req.user.tenantId, role: "Customer" },
     { $set: { isActive: req.body.isActive }, $inc: { sessionVersion: 1 } },
     { new: true, runValidators: true },
   ).select("_id name email phone isActive");

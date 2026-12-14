@@ -1,4 +1,4 @@
-import { WebSocket, WebSocketServer } from "ws";
+import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import { config } from "../config.js";
 import { User } from "../models/User.js";
@@ -14,92 +14,78 @@ function sessionToken(cookieHeader = "") {
   }
 }
 
-function rejectUpgrade(socket, statusCode, statusText) {
-  socket.write(`HTTP/1.1 ${statusCode} ${statusText}\r\nConnection: close\r\n\r\n`);
-  socket.destroy();
-}
-
+/*
+ * Vulnerable vs Hardened (WAPT A.3 / D - Real-Time Socket Authentication):
+ * Vulnerable:
+ *   const io = new Server(server, { cors: { origin: "*" } });
+ *   io.on("connection", (socket) => socket.join(socket.handshake.query.role));
+ *   // Any origin can connect and impersonate Admin/Staff rooms without a verified JWT.
+ * Hardened:
+ *   - Strict CORS allowlist matching FRONTEND_ORIGINS with credentials: true
+ *   - JWT parsed from HttpOnly cookie during handshake, verified against issuer and DB sessionVersion
+ *   - Users can only join rooms derived from their database-verified userId, tenantId, and role
+ */
 export function attachWebSocketHub(server) {
-  const webSockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-  const peers = new Set();
-  const hub = {
-    to(room) {
-      const rooms = [room];
-      const sender = {
-        to(nextRoom) {
-          rooms.push(nextRoom);
-          return sender;
-        },
-        emit(event, data) {
-          const message = JSON.stringify({ event, data });
-          for (const client of peers) {
-            if (client.readyState === WebSocket.OPEN && rooms.some((name) => client.rooms.has(name))) {
-              client.send(message);
-            }
-          }
-        },
-      };
-      return sender;
+  const io = new Server(server, {
+    cors: {
+      origin(origin, callback) {
+        if (!origin || config.FRONTEND_ORIGINS.includes(origin)) return callback(null, true);
+        return callback(new Error("Origin is not allowed"));
+      },
+      credentials: true,
     },
-  };
+    maxHttpBufferSize: 64 * 1024,
+  });
 
-  server.on("upgrade", async (request, socket, head) => {
-    const url = new URL(request.url || "/", "http://localhost");
-    if (url.pathname !== "/ws") {
-      rejectUpgrade(socket, 404, "Not Found");
-      return;
-    }
-    if (!config.FRONTEND_ORIGINS.includes(request.headers.origin || "")) {
-      rejectUpgrade(socket, 403, "Forbidden");
-      return;
+  io.use(async (socket, next) => {
+    const origin = socket.handshake.headers.origin;
+    if (origin && !config.FRONTEND_ORIGINS.includes(origin)) {
+      return next(new Error("Forbidden origin"));
     }
 
-    const token = sessionToken(request.headers.cookie);
-    if (!token) {
-      rejectUpgrade(socket, 401, "Unauthorized");
-      return;
-    }
+    const token = sessionToken(socket.handshake.headers.cookie);
+    if (!token) return next(new Error("Authentication required"));
 
     let payload;
     try {
       payload = jwt.verify(token, config.JWT_SECRET, { issuer: "hotelease" });
     } catch {
-      rejectUpgrade(socket, 401, "Unauthorized");
-      return;
+      return next(new Error("Invalid or expired session"));
     }
 
     let user;
     try {
-      user = await User.findById(payload.sub).select("_id role isActive +sessionVersion");
+      user = await User.findById(payload.sub).select("_id role tenantId isActive +sessionVersion");
     } catch (error) {
-      logger.error("WebSocket session lookup failed", { message: error.message });
-      rejectUpgrade(socket, 503, "Service Unavailable");
-      return;
+      logger.error("Socket.io session lookup failed", { message: error.message });
+      return next(new Error("Service unavailable"));
     }
+
     // WAPT A.3: sockets use the same revocable session version as authenticated HTTP routes.
     if (!user?.isActive || payload.sv !== (user.sessionVersion || 0)) {
-      rejectUpgrade(socket, 401, "Unauthorized");
-      return;
+      return next(new Error("Session revoked"));
     }
 
-    webSockets.handleUpgrade(request, socket, head, (client) => {
-      client.rooms = new Set([`user:${user.id}`, `role:${user.role}`]);
-      peers.add(client);
-      client.on("close", () => peers.delete(client));
-      client.on("error", () => peers.delete(client));
-      const expiresIn = Math.max(0, payload.exp * 1000 - Date.now());
-      const expiryTimer = setTimeout(() => client.close(1008, "Session expired"), expiresIn);
-      expiryTimer.unref();
-      client.on("close", () => clearTimeout(expiryTimer));
-      webSockets.emit("connection", client, request);
-    });
+    socket.data.user = user;
+    socket.data.exp = payload.exp;
+    return next();
   });
 
-  server.on("close", () => webSockets.close());
-  hub.revokeUser = (userId) => {
-    for (const client of peers) {
-      if (client.rooms.has(`user:${userId}`)) client.close(1008, "Session revoked");
-    }
+  io.on("connection", (socket) => {
+    const user = socket.data.user;
+    socket.join(`user:${user.id}`);
+    socket.join(`role:${user.role}`);
+    socket.join(`tenant:${user.tenantId}:role:${user.role}`);
+
+    const expiresIn = Math.max(0, socket.data.exp * 1000 - Date.now());
+    const expiryTimer = setTimeout(() => socket.disconnect(true), expiresIn);
+    expiryTimer.unref();
+    socket.on("disconnect", () => clearTimeout(expiryTimer));
+  });
+
+  io.revokeUser = (userId) => {
+    io.in(`user:${userId}`).disconnectSockets(true);
   };
-  return hub;
+
+  return io;
 }

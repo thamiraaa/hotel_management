@@ -1,8 +1,11 @@
+import dns from "node:dns";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { config } from "../config.js";
 import { User } from "../models/User.js";
 import { passwordSchema } from "../utils/validators.js";
+
+if (config.DNS_SERVERS.length) dns.setServers(config.DNS_SERVERS);
 
 const validPassword = passwordSchema.safeParse(config.ADMIN_PASSWORD);
 if (!config.ADMIN_EMAIL || config.ADMIN_EMAIL === "admin@example.com" || !validPassword.success) {

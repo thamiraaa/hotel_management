@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="Private Reading Lounge">
+  <rect width="900" height="600" fill="#f5efe3"/>
+  <rect x="0" y="430" width="900" height="170" fill="#d8c6a6"/>
+  <rect x="160" y="290" width="260" height="170" rx="28" fill="#bd9452"/>
+  <rect x="190" y="360" width="200" height="100" rx="12" fill="#9c7538"/>
+  <circle cx="620" cy="220" r="95" fill="#173446" opacity="0.14"/>
+  <rect x="540" y="390" width="180" height="20" rx="6" fill="#735743"/>
+  <rect x="622" y="410" width="16" height="60" fill="#173446"/>
+  <path d="M510 385c18-68 72-115 110-130" stroke="#4f6b5a" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <text x="54" y="80" font-family="Georgia,serif" font-size="24" fill="#173446" letter-spacing="3">PRIVATE READING NOOK</text>
+</svg>

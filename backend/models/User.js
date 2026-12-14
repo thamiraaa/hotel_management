@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema({
   phone: { type: String, trim: true, maxlength: 30, default: "" },
   tenantId: { type: String, required: true, trim: true, default: "hotelease", index: true },
   passwordHash: { type: String, required: true, select: false },
-  role: { type: String, enum: ["Admin", "Staff", "Customer"], default: "Customer", required: true },
+  role: { type: String, enum: ["Admin", "Staff", "Receptionist", "Housekeeping", "Customer"], default: "Customer", required: true },
   isActive: { type: Boolean, default: true },
   // WAPT A.3: incrementing the version invalidates every previously issued JWT.
   sessionVersion: { type: Number, default: 0, select: false },

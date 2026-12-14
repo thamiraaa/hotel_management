@@ -12,6 +12,7 @@ COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node backend/package.json ./backend/package.json
 COPY --chown=node:node backend ./backend
+RUN mkdir -p /app/backend/logs && chown -R node:node /app/backend/logs
 USER node
 EXPOSE 4000
 CMD ["npm", "--workspace", "backend", "start"]

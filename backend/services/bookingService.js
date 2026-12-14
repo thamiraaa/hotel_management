@@ -7,6 +7,16 @@ import { Notification } from "../models/Notification.js";
 import { audit } from "./auditService.js";
 import { AppError } from "../utils/errors.js";
 
+/*
+ * Vulnerable vs Hardened (Business Rules & Server-Side Integrity):
+ * Vulnerable:
+ *   const totalAmount = req.body.totalAmount; // client-supplied price tampering!
+ *   await Booking.create({ ...req.body });    // race condition allows double-booking on overlapping dates!
+ * Hardened:
+ *   1) Atomically bump room.bookingRevision inside a MongoDB transaction to serialize concurrent bookings.
+ *   2) Reject any overlapping Confirmed/Checked-In booking (checkIn < requestedCheckOut && checkOut > requestedCheckIn).
+ *   3) Compute nights, subtotal, 12% tax, and totalAmount strictly on the server from Room.nightlyRate.
+ */
 export async function createBooking(user, input, req) {
   const checkIn = new Date(`${input.checkIn}T00:00:00.000Z`);
   const checkOut = new Date(`${input.checkOut}T00:00:00.000Z`);
@@ -18,7 +28,7 @@ export async function createBooking(user, input, req) {
   try {
     await session.withTransaction(async () => {
       const room = await Room.findOneAndUpdate(
-        { _id: input.roomId, status: { $ne: "Maintenance" } },
+        { _id: input.roomId, tenantId: user.tenantId, status: { $ne: "Maintenance" } },
         { $inc: { bookingRevision: 1 } },
         { new: true, session },
       );
@@ -38,6 +48,7 @@ export async function createBooking(user, input, req) {
       const totalAmount = Number((subtotal + taxAmount).toFixed(2));
       [created] = await Booking.create([{
         bookingRef: `BK-${randomUUID().slice(0, 8).toUpperCase()}`,
+        tenantId: user.tenantId,
         customer: user._id,
         room: room._id,
         checkIn,
@@ -51,6 +62,7 @@ export async function createBooking(user, input, req) {
       }], { session });
       await Invoice.create([{
         invoiceNumber: `INV-${randomUUID().slice(0, 8).toUpperCase()}`,
+        tenantId: user.tenantId,
         booking: created._id,
         customer: user._id,
         subtotal,
@@ -64,6 +76,7 @@ export async function createBooking(user, input, req) {
       }], { session });
       await Notification.create([
         {
+          tenantId: user.tenantId,
           user: user._id,
           targetRole: "Customer",
           title: "Reservation confirmed",
@@ -71,6 +84,7 @@ export async function createBooking(user, input, req) {
           category: "success",
         },
         {
+          tenantId: user.tenantId,
           targetRole: "Staff",
           title: "New reservation",
           message: `${created.bookingRef} requires front-desk attention.`,

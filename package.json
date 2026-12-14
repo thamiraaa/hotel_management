@@ -11,6 +11,7 @@
     "dev:api": "npm --workspace backend run dev",
     "dev:web": "npm --workspace frontend run dev",
     "seed:demo": "npm --workspace backend run seed:demo",
+    "seed:hotels": "npm --workspace backend run seed:hotels",
     "build": "npm --workspace frontend run build",
     "test": "npm --workspace backend test",
     "lint": "npm --workspace backend run lint && npm --workspace frontend run lint",
@@ -18,6 +19,16 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
+  },
+  "overrides": {
+    "ws": "^8.23.2",
+    "glob": {
+      ".": "^15.0.3",
+      "minimatch": "^11.0.13"
+    },
+    "engine.io-client": {
+      "ws": "^8.23.2"
+    }
   },
   "engines": {
     "node": ">=20"

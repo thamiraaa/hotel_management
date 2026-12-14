@@ -1,228 +1,347 @@
-import { useCallback } from "react";
-import { useEffect, useState } from "react";
-import { api } from "../api.js";
+import { useCallback, useEffect, useState } from "react";
+import { Bell, Download, Trash2 } from "lucide-react";
+import { api, getApiOrigin } from "../api.js";
 import { useHotelSocket } from "../useHotelSocket.js";
 import { useAuth } from "../useAuth.js";
+import { useLocation, useNavigate } from "react-router-dom";
 import ChangePasswordForm from "../components/ChangePasswordForm.jsx";
+import { TabsList, TabsTrigger } from "../components/ui/Tabs.jsx";
+import { Badge } from "../components/ui/Badge.jsx";
+import AdminLayout from "../admin/AdminLayout.jsx";
+import AdminOverview from "../admin/AdminOverview.jsx";
+import BookingManagement from "../admin/BookingManagement.jsx";
+import RoomManagement from "../admin/RoomManagement.jsx";
+import BookingCalendar from "../admin/BookingCalendar.jsx";
+import CheckInOut from "../admin/CheckInOut.jsx";
+import PaymentsDashboard from "../admin/PaymentsDashboard.jsx";
+import CustomerManagement from "../admin/CustomerManagement.jsx";
+import StaffManagement from "../admin/StaffManagement.jsx";
+import HousekeepingDashboard from "../admin/HousekeepingDashboard.jsx";
+import RevenueAnalytics from "../admin/RevenueAnalytics.jsx";
+import NotificationCenter from "../admin/NotificationCenter.jsx";
+import ReviewManagement from "../admin/ReviewManagement.jsx";
+import RoomAvailability from "../admin/RoomAvailability.jsx";
+import AdminAssistant from "../admin/AdminAssistant.jsx";
+import ProfilePage from "../admin/ProfilePage.jsx";
+import RoomTypes from "../admin/RoomTypes.jsx";
+import OffersManagement from "../admin/OffersManagement.jsx";
+import InvoiceManagement from "../admin/InvoiceManagement.jsx";
+
+const TAB_ALIASES = {
+  overview: "overview",
+  bookings: "bookings",
+  rooms: "rooms",
+  users: "users",
+  staff: "users",
+  audit: "audit",
+  "audit-logs": "audit",
+  settings: "settings",
+  "hotel-settings": "settings",
+  checkins: "checkins",
+  "check-in-out": "checkins",
+  calendar: "calendar",
+  payments: "payments",
+  guests: "guests",
+  housekeeping: "housekeeping",
+  reports: "reports",
+  notifications: "notifications",
+  reviews: "reviews",
+  "room-status": "room-status",
+  maintenance: "maintenance",
+  "ai-assistant": "ai-assistant",
+  profile: "profile",
+  "room-types": "room-types",
+  offers: "offers",
+  invoices: "invoices",
+};
+const TAB_ROUTE_PATHS = {
+  overview: "/admin-dashboard",
+  bookings: "/admin-dashboard/bookings",
+  rooms: "/admin-dashboard/rooms",
+  users: "/admin-dashboard/staff",
+  audit: "/admin-dashboard/audit",
+  settings: "/admin-dashboard/hotel-settings",
+};
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState("overview");
   const [data, setData] = useState(null);
   const [rooms, setRooms] = useState([]);
-  const [staff, setStaff] = useState([]);
-  const [customers, setCustomers] = useState([]);
+  const [bookings, setBookings] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [editingRoom, setEditingRoom] = useState(null);
+  const [knowledgeSources, setKnowledgeSources] = useState([]);
+  const [liveFeed, setLiveFeed] = useState([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [notifications, setNotifications] = useState([]);
   const isAdmin = user?.role === "Admin";
+
+  useEffect(() => {
+    const queryTab = new URLSearchParams(location.search).get("tab");
+    const routeTab = location.pathname.replace("/admin-dashboard", "").split("/").filter(Boolean)[0] || "overview";
+    const tab = queryTab || routeTab;
+    setActiveTab(TAB_ALIASES[tab] || tab);
+  }, [location.pathname, location.search]);
+
+  function openTab(tab) {
+    navigate(TAB_ROUTE_PATHS[tab] || `/admin-dashboard/${tab}`);
+  }
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/");
+  };
 
   const load = useCallback(async () => {
     try {
-      const [dashboard, inventory] = await Promise.all([
-        api("/operations/dashboard"), api("/rooms"),
+      const [dashboard, inventory, allBookings] = await Promise.all([
+        api("/operations/dashboard"),
+        api("/rooms"),
+        api("/bookings"),
       ]);
       setData(dashboard);
       setRooms(inventory.rooms);
+      setBookings(allBookings.bookings || []);
       if (user?.role === "Admin") {
-        const [audit, roster, guestList] = await Promise.all([
-          api("/admin/audit-logs"), api("/admin/staff"), api("/admin/customers"),
+        const [audit, sources] = await Promise.all([
+          api("/admin/audit-logs"),
+          api("/admin/knowledge"),
         ]);
         setLogs(audit.logs);
-        setStaff(roster.staff);
-        setCustomers(guestList.customers);
+        setKnowledgeSources(sources.sources || []);
       }
       setError("");
     } catch (issue) {
       setError(issue.message);
     }
   }, [user?.role]);
+
   useEffect(() => { load(); }, [load]);
-  useHotelSocket(load);
 
-  async function addRoom(event) {
-    event.preventDefault();
-    setMessage("");
-    setError("");
-    const form = event.currentTarget;
-    try {
-      const images = Array.from(form.elements.namedItem("images").files);
-      const imageUrls = await Promise.all(images.map(async (image) => {
-        const upload = new FormData();
-        upload.append("image", image);
-        return (await api("/uploads/room-image", { method: "POST", body: upload })).imageUrl;
-      }));
-      await api("/rooms", { method: "POST", body: {
-        roomNumber: form.elements.namedItem("roomNumber").value,
-        category: form.elements.namedItem("category").value,
-        nightlyRate: Number(form.elements.namedItem("nightlyRate").value),
-        maxOccupancy: Number(form.elements.namedItem("maxOccupancy").value),
-        imageUrl: imageUrls[0] || "",
-        imageUrls,
-      } });
-      form.reset();
-      setMessage("Room added.");
-      await load();
-    } catch (issue) {
-      setError(issue.message);
-    }
-  }
+  const handleNotification = useCallback((note) => {
+    setLiveFeed((prev) => [note, ...prev].slice(0, 12));
+    setNotifications((prev) => [note, ...prev].slice(0, 50));
+  }, []);
 
-  async function saveRoom(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const value = (name) => form.elements.namedItem(name).value;
-    try {
-      await api(`/rooms/${editingRoom._id}`, { method: "PATCH", body: {
-        roomNumber: value("roomNumber"),
-        category: value("category"),
-        description: value("description"),
-        nightlyRate: Number(value("nightlyRate")),
-        maxOccupancy: Number(value("maxOccupancy")),
-        status: value("status"),
-        amenities: editingRoom.amenities || [],
-        imageUrl: editingRoom.imageUrl || "",
-        imageUrls: editingRoom.imageUrls || [],
-      } });
-      setEditingRoom(null);
-      setMessage("Room updated.");
-      await load();
-    } catch (issue) {
-      setError(issue.message);
-    }
-  }
+  useHotelSocket(load, handleNotification);
 
-  async function deleteRoom(room) {
-    if (!window.confirm(`Delete room ${room.roomNumber}?`)) return;
-    try {
-      await api(`/rooms/${room._id}`, { method: "DELETE" });
-      setMessage("Room deleted.");
-      await load();
-    } catch (issue) {
-      setError(issue.message);
-    }
-  }
-
-  async function addStaff(event) {
+  async function addKnowledge(event) {
     event.preventDefault();
     setError("");
     const form = event.currentTarget;
-    const value = (name) => form.elements.namedItem(name).value;
     try {
-      await api("/admin/staff", { method: "POST", body: {
-        name: value("name"), email: value("email"), phone: value("phone"),
-        password: value("password"), employeeCode: value("employeeCode"),
-        department: value("department"), position: value("position"),
-        shift: value("shift"), salary: Number(value("salary")), hireDate: value("hireDate"),
-      } });
-      form.reset();
-      setMessage("Staff login created.");
-      await load();
-    } catch (issue) {
-      setError(issue.message);
-    }
-  }
-
-  async function toggleStaff(profile) {
-    try {
-      await api(`/admin/staff/${profile._id}/active`, { method: "PATCH", body: { isActive: !profile.isActive } });
-      await load();
-    } catch (issue) {
-      setError(issue.message);
-    }
-  }
-
-  async function toggleCustomer(customer) {
-    try {
-      await api(`/admin/users/${customer._id}/active`, {
-        method: "PATCH", body: { isActive: !customer.isActive },
+      const result = await api("/admin/knowledge", {
+        method: "POST",
+        body: {
+          source: form.elements.namedItem("source").value,
+          text: form.elements.namedItem("text").value,
+        },
       });
+      form.reset();
+      setMessage(`Concierge knowledge added (${result.chunks} chunk${result.chunks === 1 ? "" : "s"}).`);
       await load();
     } catch (issue) {
       setError(issue.message);
     }
   }
 
-  async function recordPayment(event, bookingId) {
+  async function uploadKnowledgeFile(event) {
     event.preventDefault();
+    setError("");
     const form = event.currentTarget;
-    const value = (name) => form.elements.namedItem(name).value;
+    const file = form.elements.namedItem("document").files?.[0];
+    if (!file) return;
+    const body = new FormData();
+    body.append("document", file);
+    if (form.elements.namedItem("fileSource").value.trim()) {
+      body.append("source", form.elements.namedItem("fileSource").value.trim());
+    }
     try {
-      await api("/payments", { method: "POST", body: {
-        bookingId, amount: Number(value("amount")), method: value("method"), note: value("note"),
-      } });
-      setMessage("Payment ledger updated.");
+      const result = await api("/admin/knowledge/upload", { method: "POST", body });
+      form.reset();
+      setMessage(`Uploaded policy "${result.source}" (${result.chunks} chunks).`);
       await load();
     } catch (issue) {
       setError(issue.message);
     }
   }
 
-  async function changeStatus(id, status) {
+  async function removeKnowledge(source) {
+    if (!window.confirm(`Remove policy source "${source}"?`)) return;
     try {
-      await api(`/bookings/${id}/status`, { method: "PATCH", body: { status } });
+      await api("/admin/knowledge", { method: "DELETE", body: { source } });
+      setMessage(`Removed "${source}".`);
       await load();
     } catch (issue) {
       setError(issue.message);
     }
   }
 
-  async function cancelBooking(id) {
-    if (!window.confirm("Cancel this reservation?")) return;
-    try {
-      await api(`/bookings/${id}/cancel`, { method: "POST", body: {} });
-      setMessage("Reservation cancelled.");
-      await load();
-    } catch (issue) {
-      setError(issue.message);
-    }
-  }
+  const exportUrl = `${getApiOrigin() === window.location.origin ? "" : getApiOrigin()}/api/reports/bookings.csv`;
+  const maxCategoryRevenue = Math.max(1, ...(data?.analytics?.byCategory || []).map((c) => c.totalAmount || 0));
 
-  return <main className="page dashboard admin-dashboard">
-    <div className="dashboard-heading"><div><p className="eyebrow">HOTEL EASE · OPERATIONS</p><h1>Good morning{user?.name ? `, ${user.name.split(" ")[0]}` : ""}. Here’s the picture.</h1></div><span className="live-tag"><i /> LIVE OVERVIEW</span></div>
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
-    {data && <div className="stat-grid">
-      <article className="stat-card"><span>Active reservations</span><strong>{data.stats.activeBookings}</strong><small>Confirmed and in-house</small></article>
-      <article className="stat-card"><span>Room inventory</span><strong>{data.stats.rooms}</strong><small>Across all categories</small></article>
-      <article className="stat-card"><span>Current occupancy</span><strong>{data.stats.occupancyRate}%</strong><small>{data.stats.occupiedRooms} rooms occupied</small></article>
-      <article className="stat-card"><span>Guest accounts</span><strong>{data.stats.customers}</strong><small>Active customer profiles</small></article>
-      <article className="stat-card"><span>Recorded payments</span><strong>${Number(data.stats.revenue).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong><small>Ledger total · not processor-settled</small></article>
-      <article className="stat-card"><span>Bookings this week</span><strong>{data.stats.weekBookings}</strong><small>Created in the last seven days</small></article>
-    </div>}
-    <section className="panel"><div className="panel-heading"><div><p className="eyebrow">FRONT DESK</p><h2>Latest reservations</h2></div></div>
-      {!data?.recentBookings?.length ? <p className="empty-state">No reservations have been made yet.</p> :
-        <div className="table-wrap"><table><thead><tr><th>Guest</th><th>Room</th><th>Stay</th><th>Ref</th><th>Status</th><th>Action</th><th>Payment ledger</th></tr></thead>
-          <tbody>{data.recentBookings.map((booking) => <tr key={booking._id}><td>{booking.customer?.name || "Guest"}</td><td>{booking.room?.roomNumber || "—"}</td><td>{new Date(booking.checkIn).toLocaleDateString()} – {new Date(booking.checkOut).toLocaleDateString()}</td><td>{booking.bookingRef}</td><td><span className="status">{booking.status}</span></td><td>{booking.status === "Confirmed" && <><button className="text-button" onClick={() => changeStatus(booking._id, "Checked-In")}>Check in</button><button className="text-button" onClick={() => cancelBooking(booking._id)}>Cancel</button></>}{booking.status === "Checked-In" && <button className="text-button" onClick={() => changeStatus(booking._id, "Checked-Out")}>Check out</button>}</td><td>{booking.amountPaid < booking.totalAmount && booking.status !== "Cancelled" && <form className="payment-inline" onSubmit={(event) => recordPayment(event, booking._id)}><input name="amount" aria-label="Payment amount" type="number" min="0.01" max={booking.totalAmount - booking.amountPaid} step="0.01" placeholder="Amount" required /><select name="method" aria-label="Payment method"><option>Cash</option><option>Bank Transfer</option><option>Credit Card</option><option>Debit Card</option><option>Online Wallet</option></select><input name="note" type="hidden" value="" readOnly /><button className="text-button">Record</button></form>}</td></tr>)}</tbody></table></div>}
-    </section>
-    <div className="admin-lower">
-      <section className="panel"><div className="panel-heading"><div><p className="eyebrow">INVENTORY</p><h2>Add a room</h2></div></div>
-        <form className="form-stack" onSubmit={addRoom}><label>Room number<input name="roomNumber" required maxLength="20" /></label><label>Category<input name="category" required maxLength="60" placeholder="e.g. Garden Suite" /></label><div className="inline-fields"><label>Nightly rate<input name="nightlyRate" type="number" min="0.01" step="0.01" required /></label><label>Max guests<input name="maxOccupancy" type="number" min="1" max="12" defaultValue="2" required /></label></div><label>Room photos <span className="optional">(up to 7, Cloudinary required)</span><input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label><button className="button button-dark">Add room</button></form>
-        <div className="inventory-list">{rooms.map((room) => <div key={room._id}><span><strong>{room.roomNumber}</strong> · {room.category}<small className="block-small">{room.status}</small></span><span className="room-actions"><button className="text-button" onClick={() => setEditingRoom(room)}>Edit</button>{isAdmin && <button className="text-button" onClick={() => deleteRoom(room)}>Delete</button>}</span></div>)}</div>
-        {editingRoom && <form className="form-stack room-edit-form" onSubmit={saveRoom}><h3>Edit room {editingRoom.roomNumber}</h3>
-          <label>Room number<input name="roomNumber" defaultValue={editingRoom.roomNumber} required maxLength="20" /></label>
-          <label>Category<input name="category" defaultValue={editingRoom.category} required maxLength="60" /></label>
-          <label>Description<textarea name="description" defaultValue={editingRoom.description} maxLength="2000" rows="3" /></label>
-          <div className="inline-fields"><label>Nightly rate<input name="nightlyRate" type="number" min="0.01" step="0.01" defaultValue={editingRoom.nightlyRate} required /></label><label>Max guests<input name="maxOccupancy" type="number" min="1" max="12" defaultValue={editingRoom.maxOccupancy} required /></label></div>
-          <label>Room status<select name="status" defaultValue={editingRoom.status}>{["Available", "Occupied", "Cleaning", "Maintenance"].map((status) => <option key={status}>{status}</option>)}</select></label>
-          <div className="room-actions"><button className="button button-dark">Save room</button><button type="button" className="text-button" onClick={() => setEditingRoom(null)}>Cancel</button></div>
-        </form>}
-      </section>
-      {isAdmin && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">TEAM ACCESS</p><h2>Create a staff account</h2></div></div>
-        <form className="form-stack" onSubmit={addStaff}><label>Full name<input name="name" required minLength="2" maxLength="100" /></label><label>Email<input name="email" type="email" required maxLength="254" /></label><label>Phone<input name="phone" maxLength="30" /></label><label>Temporary password<input name="password" type="password" required minLength="12" maxLength="72" /><small>12+ characters with uppercase, lowercase, a number, and a symbol.</small></label><div className="inline-fields"><label>Employee code<input name="employeeCode" required maxLength="24" /></label><label>Hire date<input name="hireDate" type="date" required /></label></div><div className="inline-fields"><label>Department<select name="department">{["Front Desk", "Housekeeping", "Concierge", "Management", "Maintenance", "Finance"].map((item) => <option key={item}>{item}</option>)}</select></label><label>Shift<select name="shift"><option>Morning</option><option>Afternoon</option><option>Night</option></select></label></div><div className="inline-fields"><label>Position<input name="position" required maxLength="80" /></label><label>Salary<input name="salary" type="number" min="0" max="10000000" step="0.01" required /></label></div><button className="button button-dark">Create staff login</button></form>
-        <div className="inventory-list">{staff.map((profile) => <div key={profile._id}><span><strong>{profile.user?.name}</strong> · {profile.employeeCode}<small className="block-small">{profile.department} · {profile.position}</small></span><button className="text-button" onClick={() => toggleStaff(profile)}>{profile.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
-      </section>}
-      {isAdmin && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">ACCOUNTABILITY</p><h2>Recent activity</h2></div></div>
-        <div className="activity-list">{logs.slice(0, 8).map((log) => <div key={log._id}><i /><span><strong>{log.action.replaceAll(".", " ")}</strong><small>{log.actor?.name || "System"} · {new Date(log.createdAt).toLocaleString()}</small></span></div>)}</div>
-      </section>}
-      {isAdmin && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">GUEST ACCOUNTS</p><h2>User management</h2></div></div>
-        <div className="inventory-list">{customers.map((customer) => <div key={customer._id}><span><strong>{customer.name}</strong> · {customer.email}<small className="block-small">{customer.phone || "No phone"} · {customer.isActive ? "Active" : "Inactive"}</small></span><button className="text-button" onClick={() => toggleCustomer(customer)}>{customer.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
-      </section>}
-      {isAdmin && <section className="panel"><div className="panel-heading"><div><p className="eyebrow">SETTINGS</p><h2>Hotel and security settings</h2></div></div>
-        <p className="muted">Hotel identity and integrations are managed through the private environment configuration. Never put API keys in frontend code. Use HTTPS and set the exact frontend origin before deployment.</p>
-        <p className="muted">Payments are ledger entries only; this project does not process card details.</p>
-        <ChangePasswordForm />
-      </section>}
-    </div>
-  </main>;
+  return (
+    <AdminLayout
+      user={user}
+      onLogout={handleLogout}
+      notifications={notifications}
+      bookings={bookings}
+      rooms={rooms}
+      guests={[]}
+    >
+      <main className="page dashboard admin-dashboard">
+        <div className="dashboard-heading">
+          <div>
+            <p className="eyebrow">HOTEL EASE · OPERATIONS</p>
+            <h1>Good morning{user?.name ? `, ${user.name.split(" ")[0]}` : ""}. Here's the picture.</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <a className="button button-outline" href={exportUrl}>
+              <Download size={14} aria-hidden="true" /> Export CSV
+            </a>
+            <span className="live-tag"><i /> LIVE SOCKET.IO</span>
+          </div>
+        </div>
+
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {message && <p className="success-message" role="status">{message}</p>}
+
+        {activeTab === "overview" && (
+          <AdminOverview user={user} data={data} />
+        )}
+
+        {activeTab !== "overview" && ["bookings", "rooms", "users", "audit", "settings"].includes(activeTab) && (
+          <>
+            {data && (
+              <div className="stat-grid">
+                <article className="stat-card"><span>Active reservations</span><strong>{data.stats.activeBookings}</strong><small>Confirmed and in-house</small></article>
+                <article className="stat-card"><span>Room inventory</span><strong>{data.stats.rooms}</strong><small>Across all categories</small></article>
+                <article className="stat-card"><span>Current occupancy</span><strong>{data.stats.occupancyRate}%</strong><small>{data.stats.occupiedRooms} rooms occupied</small></article>
+                <article className="stat-card"><span>Guest accounts</span><strong>{data.stats.customers}</strong><small>Active customer profiles</small></article>
+                <article className="stat-card"><span>Recorded payments</span><strong>${Number(data.stats.revenue).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong><small>Ledger total · not processor-settled</small></article>
+                <article className="stat-card"><span>Bookings this week</span><strong>{data.stats.weekBookings}</strong><small>Created in the last seven days</small></article>
+              </div>
+            )}
+
+            <TabsList>
+              <TabsTrigger active={activeTab === "bookings"} onClick={() => openTab("bookings")}>Bookings ({bookings.length})</TabsTrigger>
+              <TabsTrigger active={activeTab === "rooms"} onClick={() => openTab("rooms")}>Rooms ({rooms.length})</TabsTrigger>
+              {isAdmin && <TabsTrigger active={activeTab === "users"} onClick={() => openTab("users")}>Users &amp; Staff</TabsTrigger>}
+              {isAdmin && <TabsTrigger active={activeTab === "audit"} onClick={() => openTab("audit")}>Audit Logs ({logs.length})</TabsTrigger>}
+              {isAdmin && <TabsTrigger active={activeTab === "settings"} onClick={() => openTab("settings")}>Settings &amp; RAG</TabsTrigger>}
+            </TabsList>
+          </>
+        )}
+
+        {activeTab === "bookings" && <BookingManagement canManage={["Admin", "Staff", "Receptionist"].includes(user?.role)} />}
+
+        {activeTab === "rooms" && <RoomManagement canDelete={isAdmin} />}
+
+        {activeTab === "calendar" && <BookingCalendar />}
+
+        {activeTab === "checkins" && <CheckInOut canManage={["Admin", "Staff", "Receptionist"].includes(user?.role)} />}
+
+        {activeTab === "payments" && <PaymentsDashboard canRefund={isAdmin} />}
+
+        {isAdmin && activeTab === "users" && <StaffManagement />}
+
+        {isAdmin && activeTab === "guests" && <CustomerManagement />}
+
+        {activeTab === "housekeeping" && <HousekeepingDashboard canAssign={["Admin", "Staff"].includes(user?.role)} />}
+
+        {isAdmin && activeTab === "reports" && <RevenueAnalytics />}
+
+        {activeTab === "notifications" && <NotificationCenter />}
+
+        {activeTab === "reviews" && <ReviewManagement />}
+
+        {["Admin", "Staff", "Receptionist"].includes(user?.role) && activeTab === "room-status" && <RoomAvailability />}
+
+        {["Admin", "Housekeeping"].includes(user?.role) && activeTab === "maintenance" && <RoomAvailability maintenanceOnly />}
+
+        {isAdmin && activeTab === "ai-assistant" && <AdminAssistant />}
+
+        {activeTab === "profile" && <ProfilePage />}
+
+        {isAdmin && activeTab === "room-types" && <RoomTypes />}
+
+        {isAdmin && activeTab === "offers" && <OffersManagement />}
+
+        {["Admin", "Staff", "Receptionist"].includes(user?.role) && activeTab === "invoices" && <InvoiceManagement />}
+
+        {isAdmin && activeTab === "audit" && (
+          <section className="panel">
+            <div className="panel-heading"><div><p className="eyebrow">ACCOUNTABILITY · WINSTON + MONGODB</p><h2>Security &amp; operations audit logs</h2></div></div>
+            {logs.length === 0 ? <p className="empty-state">No audit records logged yet.</p> : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Timestamp</th><th>Action</th><th>Actor</th><th>Role</th><th>Resource</th><th>IP Address</th></tr>
+                  </thead>
+                  <tbody>
+                    {logs.map((log) => (
+                      <tr key={log._id}>
+                        <td>{new Date(log.createdAt).toLocaleString()}</td>
+                        <td><strong>{log.action}</strong></td>
+                        <td>{log.actor?.email || "Anonymous / System"}</td>
+                        <td>{log.actor?.role || "—"}</td>
+                        <td>{log.resource} {log.resourceId ? `(${log.resourceId.slice(-6)})` : ""}</td>
+                        <td>{log.ipAddress || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {isAdmin && activeTab === "settings" && (
+          <div className="admin-lower">
+            <section className="panel space-y-5">
+              <div className="panel-heading"><div><p className="eyebrow">CONCIERGE RAG · PINECONE &amp; MONGODB</p><h2>Hotel policy documents</h2></div></div>
+              <form className="form-stack" onSubmit={addKnowledge}>
+                <label>Policy document name<input name="source" required maxLength="500" placeholder="Check-in policy" /></label>
+                <label>Policy text<textarea name="text" required minLength="1" maxLength="50000" rows="5" placeholder="Paste hotel policy or concierge information…" /></label>
+                <button className="button button-dark">Add concierge knowledge</button>
+              </form>
+              <form className="form-stack pt-4 border-t border-[#eee]" onSubmit={uploadKnowledgeFile}>
+                <label>Upload policy file <span className="optional">(.txt or .md, max 1 MB)</span><input name="document" type="file" accept=".txt,.md,text/plain,text/markdown" required /></label>
+                <label>Document title <span className="optional">(optional)</span><input name="fileSource" maxLength="500" placeholder="Overrides filename if provided" /></label>
+                <button className="button button-outline">Upload policy file</button>
+              </form>
+              <div className="inventory-list">
+                {knowledgeSources.map((src) => (
+                  <div key={src.source}>
+                    <span><strong>{src.source}</strong><small className="block-small">{src.chunks} indexed chunk{src.chunks === 1 ? "" : "s"}</small></span>
+                    <button type="button" className="text-button inline-flex items-center gap-1" onClick={() => removeKnowledge(src.source)}>
+                      <Trash2 size={12} aria-hidden="true" /> Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="panel space-y-4">
+              <div className="panel-heading"><div><p className="eyebrow">SETTINGS</p><h2>Security &amp; password</h2></div></div>
+              <p className="muted">Hotel identity, AI keys, Cloudinary, and Pinecone credentials stay strictly in backend environment variables. Never expose secrets in client code.</p>
+              <p className="muted">Payments are ledger entries only; this project does not process card details.</p>
+              <ChangePasswordForm />
+            </section>
+          </div>
+        )}
+
+        {activeTab !== "overview" && !["bookings", "rooms", "users", "audit", "settings", "calendar", "checkins", "payments", "guests", "housekeeping", "reports", "notifications", "reviews", "room-status", "maintenance", "ai-assistant", "profile", "room-types", "offers", "invoices"].includes(activeTab) && (
+          <section className="admin-coming-soon">
+            <span>HotelEase</span>
+            <h2>{activeTab.replaceAll("-", " ")}</h2>
+            <p>This workspace is ready for your next module. Existing hotel operations remain available.</p>
+          </section>
+        )}
+      </main>
+    </AdminLayout>
+  );
 }

@@ -1,25 +1,34 @@
 import { useEffect } from "react";
+import { io } from "socket.io-client";
 import { getApiOrigin } from "./api.js";
 
-export function useHotelSocket(onUpdate) {
+export function useHotelSocket(onUpdate, onNotification) {
   useEffect(() => {
     let apiOrigin;
     try {
-      apiOrigin = new URL(getApiOrigin());
+      apiOrigin = getApiOrigin();
     } catch (error) {
       if (import.meta.env.DEV) console.error("HotelEase live updates are unavailable", error);
       return undefined;
     }
-    apiOrigin.protocol = apiOrigin.protocol === "https:" ? "wss:" : "ws:";
-    const socket = new WebSocket(new URL("/ws", apiOrigin));
-    socket.addEventListener("message", (event) => {
-      try {
-        const message = JSON.parse(event.data);
-        if (message.event === "booking:created" || message.event === "booking:updated") onUpdate();
-      } catch {
-        if (import.meta.env.DEV) console.error("HotelEase received an invalid live update.");
-      }
+
+    const socket = io(apiOrigin, {
+      withCredentials: true,
+      transports: ["websocket", "polling"],
     });
-    return () => socket.close();
-  }, [onUpdate]);
+
+    socket.on("booking:created", (payload) => {
+      onUpdate?.(payload);
+    });
+    socket.on("booking:updated", (payload) => {
+      onUpdate?.(payload);
+    });
+    socket.on("notification:new", (payload) => {
+      onNotification?.(payload);
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [onUpdate, onNotification]);
 }

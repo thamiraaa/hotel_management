@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 const invoiceSchema = new mongoose.Schema({
+  tenantId: { type: String, required: true, trim: true, default: "hotelease", index: true },
   invoiceNumber: { type: String, unique: true, required: true },
   booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", unique: true, required: true },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },

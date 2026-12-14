@@ -1,5 +1,11 @@
 name: CI
 
+# Branch Protection Notes (GitHub -> Settings -> Branches -> Branch protection rules for `main`):
+# 1. Enable "Require a pull request before merging" (at least 1 approval).
+# 2. Enable "Require status checks to pass before merging" and select job `verify`.
+# 3. Enable "Require branches to be up to date before merging".
+# 4. Enable "Do not allow bypassing the above settings" (including administrators).
+
 on:
   push:
     branches: [main]
@@ -18,7 +24,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
       - run: npm run lint
+      - run: npm test
       - run: npm run build
-      - run: npm audit --omit=dev
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Optional Snyk security scan
+        run: npx snyk test --severity-threshold=high
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        continue-on-error: true

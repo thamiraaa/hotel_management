@@ -9,6 +9,9 @@ import { validate } from "../middleware/validate.js";
 const router = Router();
 const aiLimit = rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false });
 router.post("/", authenticate, aiLimit,
-  validate(z.object({ question: z.string().trim().min(3).max(1000) }).strict()),
+  validate(z.object({
+    question: z.string().trim().min(3).max(1000),
+    context: z.string().trim().max(2000).optional().default(""),
+  }).strict()),
   asyncHandler(ask));
 export default router;

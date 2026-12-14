@@ -52,3 +52,13 @@ Pytest emitted one deprecation warning from the installed third-party `anyio` py
 - `python -m pytest -q` — original 9 desktop regression tests passed.
 
 Docker was unavailable in the validation environment, so MongoDB transaction workflows, replica-set startup, container builds, and live third-party integrations were not exercised end-to-end. Use a disposable MongoDB replica set or Atlas before deployment.
+
+## Final validation — 2026-12-11
+
+- `npm test` — 9 passed, 4 MongoDB integration tests skipped because `MONGODB_TEST_URI` was not configured.
+- `npm run lint` — backend and frontend passed.
+- `npm run build` — Vite production build passed.
+- `npm audit --omit=dev` — 0 vulnerabilities.
+- `npm audit` — 18 moderate advisories remain in the Jest development-tool dependency tree (glob/minimatch). No production dependency advisory was reported.
+- `python -m pytest -q` — 9 passed, with one third-party anyio deprecation warning.
+- Docker/Compose and live Atlas/Cloudinary/AI integrations remain deployer credentials-dependent and were not exercised in this environment.

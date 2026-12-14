@@ -7,7 +7,8 @@ function csvCell(value) {
 }
 
 export async function exportBookings(req, res) {
-  const filter = req.user.role === "Customer" ? { customer: req.user._id } : {};
+  const filter = { tenantId: req.user.tenantId };
+  if (req.user.role === "Customer") filter.customer = req.user._id;
   const bookings = await Booking.find(filter)
     .populate("customer", "name email")
     .populate("room", "roomNumber category")

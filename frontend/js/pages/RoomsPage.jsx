@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, localDate } from "../api.js";
 import { useAuth } from "../useAuth.js";
 import StaySearchForm from "../components/StaySearchForm.jsx";
+import { CurrencyContext, formatCurrency } from "../currencyContext.js";
 
 function initialCriteria() {
   const params = new URLSearchParams(window.location.search);
@@ -16,6 +17,7 @@ function initialCriteria() {
 }
 
 export default function RoomsPage({ compact = false }) {
+  const currency = useContext(CurrencyContext);
   const { user } = useAuth();
   const [rooms, setRooms] = useState([]);
   const [criteria, setCriteria] = useState(initialCriteria);
@@ -62,7 +64,7 @@ export default function RoomsPage({ compact = false }) {
           <div className="room-details"><div className="room-title"><h3>{room.roomNumber}</h3><span>Up to {room.maxOccupancy} guests</span></div>
             <p>{room.description || "A calm, considered space with all the essentials for a restful stay."}</p>
             <div className="amenities">{room.amenities.slice(0, 4).map((amenity) => <span key={amenity}>{amenity}</span>)}</div>
-            <div className="room-bottom"><strong>${Number(room.nightlyRate).toFixed(0)} <small>/ night</small></strong>
+            <div className="room-bottom"><strong>{formatCurrency(room.nightlyRate, currency)} <small>/ night</small></strong>
               <span className="room-actions"><Link className="text-link" to={`/rooms/${room._id}`}>Details</Link><Link className="button button-outline" to={`/booking/${room._id}`} state={{ dates: criteria }}>{user ? "Book room" : "Sign in to book"}</Link></span></div>
           </div>
         </article>;

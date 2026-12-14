@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 const notificationSchema = new mongoose.Schema({
+  tenantId: { type: String, required: true, trim: true, default: "hotelease", index: true },
   user: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
   targetRole: { type: String, enum: ["Admin", "Staff", "Customer", "All"], default: null },
   title: { type: String, required: true, maxlength: 120 },

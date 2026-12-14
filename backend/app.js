@@ -27,6 +27,11 @@ import invoiceRoutes from "./routes/invoiceRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import operationsRoutes from "./routes/operationsRoutes.js";
+import hotelRoutes from "./routes/hotelRoutes.js";
+import wishlistRoutes from "./routes/wishlistRoutes.js";
+import housekeepingRoutes from "./routes/housekeepingRoutes.js";
+import contactRoutes from "./routes/contactRoutes.js";
+import offerRoutes from "./routes/offerRoutes.js";
 
 export function createApp() {
   const app = express();
@@ -49,15 +54,30 @@ export function createApp() {
   }));
   app.use(originGuard);
   app.use(express.json({ limit: "1mb", strict: true }));
-  // WAPT B.3: strip MongoDB operators from request data before validation or database use.
+  /*
+   * Vulnerable vs Hardened (WAPT B.3 - NoSQL Injection Defense):
+   * Vulnerable:
+   *   User.findOne({ email: req.body.email }) // if req.body.email = { "$ne": "" }, matches any user!
+   * Hardened:
+   *   1) mongoSanitize strips $-prefixed operators and dotted keys from body, query, and params.
+   *   2) Zod strict schemas reject non-string/unexpected keys before hitting controllers.
+   *   3) Mongoose schemas enforce strict: "throw".
+   */
   app.use(mongoSanitize({ replaceWith: "_" }));
   app.use(cookieParser());
   // WAPT D: IP rate limiting complements the per-account lockout in authService.
-  app.use("/api/auth/login", rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: "draft-7", legacyHeaders: false }));
-  app.use("/api/auth/register", rateLimit({ windowMs: 60 * 60_000, limit: 5, standardHeaders: "draft-7", legacyHeaders: false }));
+  const rateLimitMultiplier = config.NODE_ENV === "test" && process.env.ENABLE_TEST_RATE_LIMIT !== "true" ? 100 : 1;
+  app.use("/api", rateLimit({ windowMs: 15 * 60_000, limit: 300 * rateLimitMultiplier, standardHeaders: "draft-7", legacyHeaders: false }));
+  app.use("/api/auth/login", rateLimit({ windowMs: 15 * 60_000, limit: 5 * rateLimitMultiplier, standardHeaders: "draft-7", legacyHeaders: false }));
+  app.use("/api/auth/register", rateLimit({ windowMs: 60 * 60_000, limit: 5 * rateLimitMultiplier, standardHeaders: "draft-7", legacyHeaders: false }));
   app.use("/api/health", healthRoutes);
   app.use("/api/auth", authRoutes);
   app.use("/api/rooms", roomRoutes);
+  app.use("/api/hotels", hotelRoutes);
+  app.use("/api/wishlist", wishlistRoutes);
+  app.use("/api/housekeeping", housekeepingRoutes);
+  app.use("/api/contact", contactRoutes);
+  app.use("/api/offers", offerRoutes);
   app.use("/api/bookings", bookingRoutes);
   app.use("/api/payments", paymentRoutes);
   app.use("/api/admin", adminRoutes);

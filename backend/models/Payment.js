@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 const paymentSchema = new mongoose.Schema({
+  tenantId: { type: String, required: true, trim: true, default: "hotelease", index: true },
   booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", required: true, index: true },
   amount: { type: Number, required: true, min: 0.01 },
   method: { type: String, enum: ["Cash", "Bank Transfer", "Credit Card", "Debit Card", "Online Wallet"], required: true },

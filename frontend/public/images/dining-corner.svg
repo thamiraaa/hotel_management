@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="In-Room Dining Corner">
+  <rect width="900" height="600" fill="#f6efe2"/>
+  <rect x="0" y="435" width="900" height="165" fill="#d4c4a8"/>
+  <ellipse cx="450" cy="360" rx="190" ry="38" fill="#735743"/>
+  <rect x="438" y="360" width="24" height="115" fill="#173446"/>
+  <ellipse cx="450" cy="475" rx="90" ry="16" fill="#173446"/>
+  <circle cx="450" cy="322" r="24" fill="#bd9452"/>
+  <circle cx="380" cy="336" r="14" fill="#ffffff"/>
+  <circle cx="520" cy="336" r="14" fill="#ffffff"/>
+  <text x="54" y="80" font-family="Georgia,serif" font-size="24" fill="#173446" letter-spacing="3">DINING &amp; BREAKFAST</text>
+</svg>

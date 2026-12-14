@@ -1,42 +1,52 @@
 import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { api } from "../api.js";
 import { passwordChangeSchema } from "../schemas.js";
 
 export default function ChangePasswordForm() {
-  const [error, setError] = useState("");
+  const [serverError, setServerError] = useState("");
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(passwordChangeSchema),
+    defaultValues: { currentPassword: "", newPassword: "" },
+  });
 
-  async function submit(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const parsed = passwordChangeSchema.safeParse({
-      currentPassword: form.elements.namedItem("currentPassword").value,
-      newPassword: form.elements.namedItem("newPassword").value,
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0].message);
-      return;
-    }
-    setBusy(true);
-    setError("");
+  async function onSubmit(values) {
+    setServerError("");
     setMessage("");
     try {
-      await api("/auth/password", { method: "PATCH", body: parsed.data });
-      form.reset();
+      await api("/auth/password", { method: "PATCH", body: values });
+      reset();
       setMessage("Password updated. Other active sessions have been signed out.");
     } catch (issue) {
-      setError(issue.message);
-    } finally {
-      setBusy(false);
+      setServerError(issue.message);
     }
   }
 
-  return <form className="form-stack password-change-form" onSubmit={submit}>
-    <label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength="72" /></label>
-    <label>New password<input name="newPassword" type="password" autoComplete="new-password" required minLength="12" maxLength="72" /><small>12+ characters with uppercase, lowercase, a number, and a symbol.</small></label>
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
-    <button className="button button-dark" disabled={busy}>{busy ? "Updating…" : "Change password"}</button>
-  </form>;
+  const displayError = serverError || Object.values(errors)[0]?.message;
+
+  return (
+    <form className="form-stack password-change-form" onSubmit={handleSubmit(onSubmit)} noValidate>
+      <label>
+        Current password
+        <input type="password" autoComplete="current-password" maxLength={72} {...register("currentPassword")} />
+      </label>
+      <label>
+        New password
+        <input type="password" autoComplete="new-password" maxLength={72} {...register("newPassword")} />
+        <small>12+ characters with uppercase, lowercase, a number, and a symbol.</small>
+      </label>
+      {displayError && <p className="form-error" role="alert">{displayError}</p>}
+      {message && <p className="success-message" role="status">{message}</p>}
+      <button className="button button-dark" disabled={isSubmitting}>
+        {isSubmitting ? "Updating…" : "Change password"}
+      </button>
+    </form>
+  );
 }

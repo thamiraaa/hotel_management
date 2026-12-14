@@ -23,7 +23,7 @@ export const registerSchema = z.object({
   email: emailSchema,
   phone: z.string().trim().max(30),
   password: strongPassword,
-  confirmPassword: z.string().min(1).max(72),
+  confirmPassword: strongPassword,
 }).refine((values) => values.password === values.confirmPassword, {
   path: ["confirmPassword"],
   message: "Passwords do not match.",

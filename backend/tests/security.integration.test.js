@@ -11,7 +11,9 @@ let request;
 let mongoose;
 let User;
 let Room;
-let Booking;
+let Hotel;
+let HotelReview;
+let Wishlist;
 let app;
 let testDatabaseName;
 
@@ -30,6 +32,9 @@ databaseTests("MongoDB security integration", () => {
     ({ User } = await import("../models/User.js"));
     ({ Room } = await import("../models/Room.js"));
     ({ Booking } = await import("../models/Booking.js"));
+    ({ Hotel } = await import("../models/Hotel.js"));
+    ({ HotelReview } = await import("../models/HotelReview.js"));
+    ({ Wishlist } = await import("../models/Wishlist.js"));
     ({ default: request } = await import("supertest"));
     ({ createApp: app } = await import("../app.js"));
     app = app();
@@ -45,14 +50,14 @@ databaseTests("MongoDB security integration", () => {
     await mongoose.disconnect();
   });
 
-  async function createUser(email, role = "Customer") {
+  async function createUser(email, role = "Customer", tenantId = "test-hotel") {
     const bcrypt = await import("bcryptjs");
     return User.create({
       email,
       name: role === "Admin" ? "Hotel Administrator" : "Test Guest",
       passwordHash: await bcrypt.hash("StrongPassword123!", 10),
       role,
-      tenantId: "test-hotel",
+      tenantId,
     });
   }
 
@@ -67,6 +72,33 @@ databaseTests("MongoDB security integration", () => {
   async function createRoom() {
     return Room.create({
       roomNumber: "T-101",
+      category: "Test Suite",
+      nightlyRate: 100,
+      maxOccupancy: 2,
+    });
+  }
+
+  async function createHotel() {
+    const { config } = await import("../config.js");
+    return Hotel.create({
+      tenantId: config.TENANT_ID,
+      name: "Integration Test Hotel",
+      stars: 4,
+      address: "100 Test Road",
+      city: "Test City",
+      country: "Testland",
+      lat: 12.97,
+      lng: 77.59,
+      description: "A hotel used for API integration tests.",
+      images: [{ url: "https://picsum.photos/seed/test-hotel/800/600", alt: "Test hotel" }],
+    });
+  }
+
+  async function createHotelRoom(hotel) {
+    return Room.create({
+      tenantId: hotel.tenantId,
+      hotel: hotel._id,
+      roomNumber: "HT-101",
       category: "Test Suite",
       nightlyRate: 100,
       maxOccupancy: 2,
@@ -142,5 +174,92 @@ databaseTests("MongoDB security integration", () => {
       .send({ nightlyRate: 175 });
     expect(updated.status).toBe(200);
     expect(updated.body.room.nightlyRate).toBe(175);
+  });
+
+  test("hotel detail aggregates scores and returns tenant-scoped available rooms", async () => {
+    const hotel = await createHotel();
+    const room = await createHotelRoom(hotel);
+    await HotelReview.create({
+      tenantId: hotel.tenantId,
+      hotel: hotel._id,
+      reviewerName: "Sample traveler",
+      country: "India",
+      travelerType: "Family",
+      rating: 9,
+      service: 9,
+      value: 8,
+      cleanliness: 10,
+      facilities: 8,
+      title: "Comfortable family stay",
+      comment: "The room was clean and the team was welcoming.",
+    });
+
+    const detail = await request(app).get(`/api/hotels/${hotel._id}`);
+    const availableRooms = await request(app).get(`/api/hotels/${hotel._id}/rooms?guests=2`);
+    const filteredRooms = await request(app).get(`/api/hotels/${hotel._id}/rooms?guests=3`);
+
+    expect(detail.status).toBe(200);
+    expect(detail.body.hotel.score).toBe(9);
+    expect(detail.body.hotel.count).toBe(1);
+    expect(availableRooms.body.rooms.map((item) => String(item._id))).toContain(String(room._id));
+    expect(filteredRooms.body.rooms).toHaveLength(0);
+  });
+
+  test("wishlist writes are authenticated and scoped to the signed-in user", async () => {
+    const { config } = await import("../config.js");
+    const hotel = await createHotel();
+    await createUser("wishlist-owner@example.test", "Customer", config.TENANT_ID);
+    const cookie = await signIn("wishlist-owner@example.test");
+
+    const saved = await request(app).post(`/api/wishlist/${hotel._id}`)
+      .set("Origin", "http://localhost:5173").set("Cookie", cookie).send({});
+    const list = await request(app).get("/api/wishlist").set("Cookie", cookie);
+    const removed = await request(app).delete(`/api/wishlist/${hotel._id}`)
+      .set("Origin", "http://localhost:5173").set("Cookie", cookie);
+
+    expect(saved.status).toBe(201);
+    expect(list.body.hotels.map((item) => String(item._id))).toContain(String(hotel._id));
+    expect(removed.body.saved).toBe(false);
+    expect(await Wishlist.countDocuments({ hotel: hotel._id })).toBe(0);
+  });
+
+  test("hotel reviews require the authenticated guest's completed stay", async () => {
+    const { config } = await import("../config.js");
+    const hotel = await createHotel();
+    const room = await createHotelRoom(hotel);
+    const guest = await createUser("hotel-reviewer@example.test", "Customer", config.TENANT_ID);
+    const now = new Date();
+    const booking = await Booking.create({
+      tenantId: config.TENANT_ID,
+      bookingRef: "BK-HOTEL-REVIEW-001",
+      customer: guest._id,
+      room: room._id,
+      checkIn: new Date(now.getTime() - 3 * 86400000),
+      checkOut: new Date(now.getTime() - 86400000),
+      guests: 2,
+      nightlyRate: 100,
+      subtotal: 200,
+      taxAmount: 24,
+      totalAmount: 224,
+      status: "Checked-Out",
+    });
+    const cookie = await signIn("hotel-reviewer@example.test");
+
+    const response = await request(app).post(`/api/hotels/${hotel._id}/reviews`)
+      .set("Origin", "http://localhost:5173").set("Cookie", cookie)
+      .send({
+        bookingId: String(booking._id),
+        rating: 5,
+        serviceRating: 5,
+        cleanlinessRating: 5,
+        facilitiesRating: 4,
+        valueRating: 5,
+        title: "A lovely stay",
+        comment: "The room was quiet and the staff were very helpful.",
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.review.verified).toBe(true);
+    expect(String(response.body.review.hotel)).toBe(String(hotel._id));
   });
 });

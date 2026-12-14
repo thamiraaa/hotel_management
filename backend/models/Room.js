@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 
 const roomSchema = new mongoose.Schema({
+  tenantId: { type: String, required: true, trim: true, default: "hotelease", index: true },
+  hotel: { type: mongoose.Schema.Types.ObjectId, ref: "Hotel", index: true, default: null },
   roomNumber: { type: String, required: true, unique: true, trim: true, maxlength: 20 },
   category: { type: String, required: true, trim: true, maxlength: 60 },
   description: { type: String, trim: true, maxlength: 2000, default: "" },

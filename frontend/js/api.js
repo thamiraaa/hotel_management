@@ -1,3 +1,14 @@
+import axios from "axios";
+
+/*
+ * Vulnerable vs Hardened (WAPT B.10 - Axios Domain Whitelist):
+ * Vulnerable:
+ *   axios.get(userSuppliedUrl, { withCredentials: true });
+ *   // Sends HttpOnly session cookies to arbitrary or insecure HTTP hosts.
+ * Hardened:
+ *   getApiOrigin() restricts requests to same-origin or explicitly allowlisted HTTPS API origins.
+ *   Axios interceptor checks every outgoing request before dispatch.
+ */
 export function getApiOrigin() {
   const configured = import.meta.env.VITE_API_BASE_URL || "";
   if (!configured) return window.location.origin;
@@ -16,27 +27,45 @@ export function getApiOrigin() {
   return apiUrl.origin;
 }
 
-export async function api(path, options = {}) {
-  if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Invalid API path.");
-  const headers = new Headers(options.headers || {});
-  if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
+const httpClient = axios.create({
+  withCredentials: true,
+  timeout: 15000,
+});
+
+httpClient.interceptors.request.use((config) => {
   // WAPT B.10: cookies are sent only to same-origin or explicitly allowlisted HTTPS API origins.
   const apiOrigin = getApiOrigin();
-  const apiBase = apiOrigin === window.location.origin ? "" : apiOrigin;
-  const response = await fetch(`${apiBase}/api${path}`, {
-    ...options,
-    headers,
-    credentials: "include",
-    body: options.body && !(options.body instanceof FormData) ? JSON.stringify(options.body) : options.body,
-  });
-  if (response.status === 204) return null;
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(data.error || `Request failed (${response.status})`);
-    error.status = response.status;
-    throw error;
+  config.baseURL = apiOrigin === window.location.origin ? "/api" : `${apiOrigin}/api`;
+  if (!config.url?.startsWith("/") || config.url.startsWith("//")) {
+    throw new Error("Invalid API path.");
   }
-  return data;
+  return config;
+});
+
+export async function api(path, options = {}) {
+  if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Invalid API path.");
+  const isFormData = options.body instanceof FormData;
+  try {
+    const response = await httpClient.request({
+      url: path,
+      method: options.method || "GET",
+      headers: {
+        ...(options.body && !isFormData ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {}),
+      },
+      data: options.body,
+    });
+    if (response.status === 204) return null;
+    return response.data;
+  } catch (err) {
+    if (err.response) {
+      const message = err.response.data?.error || `Request failed (${err.response.status})`;
+      const error = new Error(message);
+      error.status = err.response.status;
+      throw error;
+    }
+    throw err;
+  }
 }
 
 export function localDate(daysFromToday = 0) {

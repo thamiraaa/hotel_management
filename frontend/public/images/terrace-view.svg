@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="Private Balcony Terrace">
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#294c60"/><stop offset="100%" stop-color="#c9a86e"/></linearGradient></defs>
+  <rect width="900" height="600" fill="url(#sky)"/>
+  <circle cx="670" cy="170" r="72" fill="#f7e8c6"/>
+  <path d="M0 400 L180 310 L390 380 L610 295 L900 390 L900 600 L0 600 Z" fill="#1b3442"/>
+  <rect x="0" y="455" width="900" height="145" fill="#d8cbb5"/>
+  <line x1="0" y1="455" x2="900" y2="455" stroke="#173446" stroke-width="10"/>
+  <text x="54" y="80" font-family="Georgia,serif" font-size="24" fill="#ffffff" letter-spacing="3">SUNSET TERRACE</text>
+</svg>

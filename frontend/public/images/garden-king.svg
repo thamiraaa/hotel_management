@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" role="img" aria-label="Garden King Bedroom">
+  <rect width="900" height="600" fill="#eef1eb"/>
+  <rect x="90" y="70" width="320" height="330" rx="160" fill="#6f8278"/>
+  <circle cx="250" cy="180" r="54" fill="#f5e6c8"/>
+  <rect x="0" y="430" width="900" height="170" fill="#d3cbb8"/>
+  <rect x="280" y="290" width="460" height="170" rx="12" fill="#173446"/>
+  <rect x="300" y="340" width="420" height="130" rx="8" fill="#ffffff"/>
+  <rect x="320" y="355" width="180" height="50" rx="6" fill="#e8e2d4"/>
+  <rect x="520" y="355" width="180" height="50" rx="6" fill="#e8e2d4"/>
+  <rect x="300" y="410" width="420" height="60" fill="#899c8e"/>
+  <text x="54" y="555" font-family="Georgia,serif" font-size="24" fill="#173446" letter-spacing="3">GARDEN KING VIEW</text>
+</svg>

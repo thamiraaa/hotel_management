@@ -6,7 +6,7 @@ import { config } from "../config.js";
 
 export async function listRooms(req, res) {
   const query = req.validatedQuery || req.query;
-  const filter = {};
+  const filter = { tenantId: config.TENANT_ID, hotel: null };
   if (query.destination && query.destination.toLowerCase() !== config.HOTEL_DESTINATION.toLowerCase()) {
     return res.json({ rooms: [] });
   }
@@ -28,6 +28,7 @@ export async function listRooms(req, res) {
       throw new AppError("Invalid availability date range");
     }
     const reserved = await Booking.distinct("room", {
+      tenantId: config.TENANT_ID,
       status: { $in: ["Confirmed", "Checked-In"] },
       checkIn: { $lt: end },
       checkOut: { $gt: start },
@@ -44,21 +45,31 @@ export async function listRooms(req, res) {
   });
 }
 
+export async function getRoom(req, res) {
+  const room = await Room.findOne({ _id: req.params.id, tenantId: config.TENANT_ID }).lean();
+  if (!room) throw new AppError("Room not found", 404);
+  res.json({ room, destination: config.HOTEL_DESTINATION, address: config.HOTEL_ADDRESS });
+}
+
 export async function createRoom(req, res) {
-  const room = await Room.create(req.body);
+  const room = await Room.create({ ...req.body, tenantId: req.user.tenantId });
   await audit(req, "room.created", "room", room.id);
   res.status(201).json({ room });
 }
 
 export async function updateRoom(req, res) {
-  const room = await Room.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  const room = await Room.findOneAndUpdate(
+    { _id: req.params.id, tenantId: req.user.tenantId },
+    req.body,
+    { new: true, runValidators: true },
+  );
   if (!room) throw new AppError("Room not found", 404);
   await audit(req, "room.updated", "room", room.id);
   res.json({ room });
 }
 
 export async function deleteRoom(req, res) {
-  const room = await Room.findById(req.params.id);
+  const room = await Room.findOne({ _id: req.params.id, tenantId: req.user.tenantId });
   if (!room) throw new AppError("Room not found", 404);
   const hasBookings = await Booking.exists({ room: room._id, status: { $nin: ["Cancelled", "Checked-Out"] } });
   if (hasBookings) throw new AppError("Room has active bookings and cannot be deleted", 409);

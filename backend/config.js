@@ -37,6 +37,14 @@ const schema = z.object({
   EMBEDDING_PROVIDER: z.enum(["", "openai", "gemini"]).default(""),
   EMBEDDING_MODEL: z.string().optional(),
   EMBEDDING_API_KEY: z.string().optional(),
+  PINECONE_API_KEY: z.string().optional(),
+  PINECONE_INDEX_HOST: z.preprocess((value) => value === "" ? undefined : value, z.string().url()
+    .refine((value) => {
+      const endpoint = new URL(value);
+      return endpoint.protocol === "https:" && endpoint.hostname.endsWith(".pinecone.io")
+        && !endpoint.username && !endpoint.password && !endpoint.port;
+    }, "PINECONE_INDEX_HOST must be an official HTTPS *.pinecone.io endpoint").optional()),
+  PINECONE_NAMESPACE: z.string().trim().max(100).optional(),
 });
 
 const parsed = schema.superRefine((values, context) => {
